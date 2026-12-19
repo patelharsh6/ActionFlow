@@ -1,74 +1,370 @@
-import {useState} from 'react'
-import {DndContext,useDraggable,useDroppable,PointerSensor,useSensor,useSensors} from '@dnd-kit/core'
-import * as Dialog from '@radix-ui/react-dialog'
-import {useMutation} from '@tanstack/react-query'
-import {CalendarDays,GripVertical,Search,Send,Trash2,X,Plus,Download} from 'lucide-react'
-import {toast} from 'sonner'
-import {useWorkspace} from '../hooks/useWorkspace'
-import {Editor,StatusMenu} from '../components/Editor'
-import {Avatar,Progress} from '../components/common'
-import {Button} from '../components/ui/button'
-import {api,refresh} from '../services/api'
-import {blank,fields,format,late} from '../utils'
-import {priorities,statuses,type Status,type Task} from '../types'
-function useStatus(){
- return useMutation({mutationFn:({id,status}:{id:string,status:Status})=>api('/tasks/'+id+'/status','PATCH',{status}),onSuccess:refresh})
+import { useState } from "react";
+import {
+  DndContext,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMutation } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  GripVertical,
+  Search,
+  Send,
+  Trash2,
+  X,
+  Plus,
+  Download,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useWorkspace } from "../hooks/useWorkspace";
+import { Editor, StatusMenu } from "../components/Editor";
+import { Avatar, Progress } from "../components/common";
+import { Button } from "../components/ui/button";
+import { api, refresh } from "../services/api";
+import { blank, fields, format, late } from "../utils";
+import { priorities, statuses, type Status, type Task } from "../types";
+function useStatus() {
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Status }) =>
+      api("/tasks/" + id + "/status", "PATCH", { status }),
+    onSuccess: refresh,
+  });
 }
-function Card({task:t}:{task:Task}){
- const {members,edit}=useWorkspace()
- const {attributes,listeners,setNodeRef,transform}=useDraggable({id:t._id})
- const change=useStatus()
- const owner=members.find(m=>m.id===t.assignedTo)
- return <article ref={setNodeRef} className="card stack" style={transform?{transform:'translate('+transform.x+'px,'+transform.y+'px)',zIndex:5}:{}}>
- <div className="row"><span className={'badge '+t.priority}>{priorities[t.priority]}</span><button {...attributes} {...listeners} aria-label="Drag task" className="touch-none cursor-grab"><GripVertical/></button></div>
- <button className="title" onClick={()=>edit(t)}>{t.title}</button>
- <div className="row"><small className={late(t)?'late':''}><CalendarDays/>{late(t)?'Overdue · ':''}{format(t.dueDate)}</small><Avatar name={owner?.name}/></div>
- <StatusMenu value={t.status} disabled={change.isPending} change={status=>change.mutate({id:t._id,status})}/></article>
+function Card({ task: t }: { task: Task }) {
+  const { members, edit } = useWorkspace();
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({
+    id: t._id,
+  });
+  const change = useStatus();
+  const owner = members.find((m) => m.id === t.assignedTo);
+  return (
+    <article
+      ref={setNodeRef}
+      className="card stack"
+      style={
+        transform
+          ? {
+              transform:
+                "translate(" + transform.x + "px," + transform.y + "px)",
+              zIndex: 5,
+            }
+          : {}
+      }
+    >
+      <div className="row">
+        <span className={"badge " + t.priority}>{priorities[t.priority]}</span>
+        <button
+          {...attributes}
+          {...listeners}
+          aria-label="Drag task"
+          className="touch-none cursor-grab"
+        >
+          <GripVertical />
+        </button>
+      </div>
+      <button className="title" onClick={() => edit(t)}>
+        {t.title}
+      </button>
+      <div className="row">
+        <small className={late(t) ? "late" : ""}>
+          <CalendarDays />
+          {late(t) ? "Overdue · " : ""}
+          {format(t.dueDate)}
+        </small>
+        <Avatar name={owner?.name} />
+      </div>
+      <StatusMenu
+        value={t.status}
+        disabled={change.isPending}
+        change={(status) => change.mutate({ id: t._id, status })}
+      />
+    </article>
+  );
 }
-function Column({tasks,status}:{tasks:Task[],status:Status}){
- const {setNodeRef,isOver}=useDroppable({id:status})
- const {admin,edit}=useWorkspace()
- return <div ref={setNodeRef} className={'lane '+(isOver?'over':'')}><div className="flex items-center gap-2 mb-4"><i className={'dot '+status}/><b>{statuses[status]}</b><span className="count">{tasks.length}</span>{admin&&status==='TODO'&&<button className="ml-auto" aria-label="Create task" onClick={()=>edit()}><Plus/></button>}</div>
- {tasks.map(t=><Card task={t} key={t._id}/>)}{!tasks.length&&<p className="dashed">No tasks here</p>}</div>
+function Column({ tasks, status }: { tasks: Task[]; status: Status }) {
+  const { setNodeRef, isOver } = useDroppable({ id: status });
+  const { admin, edit } = useWorkspace();
+  return (
+    <div ref={setNodeRef} className={"lane " + (isOver ? "over" : "")}>
+      <div className="flex items-center gap-2 mb-4">
+        <i className={"dot " + status} />
+        <b>{statuses[status]}</b>
+        <span className="count">{tasks.length}</span>
+        {admin && status === "TODO" && (
+          <button
+            className="ml-auto"
+            aria-label="Create task"
+            onClick={() => edit()}
+          >
+            <Plus />
+          </button>
+        )}
+      </div>
+      {tasks.map((t) => (
+        <Card task={t} key={t._id} />
+      ))}
+      {!tasks.length && <p className="dashed">No tasks here</p>}
+    </div>
+  );
 }
-export function Board({mine=false}:{mine?:boolean}){
- const {tasks,members,meetings,user,admin}=useWorkspace()
- const reset={query:'',owner:'',status:'',priority:'',meeting:''}
- const [filters,set]=useState(reset)
- const {query,owner,status,priority,meeting}=filters
- const list=tasks.filter(t=>(!mine||t.assignedTo===user.id)&&(!owner||(t.assignedTo||'none')===owner)&&(!priority||t.priority===priority)&&(!status||t.status===status)&&(!meeting||(t.meetingId||'none')===meeting)&&t.title.toLowerCase().includes(query.toLowerCase()))
- const change=useStatus()
- const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}))
- function filter(key:keyof typeof reset,choices:string[][]){
- return <select aria-label={'Filter by '+key} value={filters[key]} onChange={e=>set({...filters,[key]:e.target.value})}><option value="">All {key==='priority'?'priorities':key==='status'?'statuses':key+'s'}</option>{choices.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select>
- }
- function download(){
- const rows=[['Title','Owner','Status','Priority','Deadline'],...list.map(t=>[t.title,members.find(m=>m.id===t.assignedTo)?.name||'',statuses[t.status],priorities[t.priority],t.dueDate||''])]
- const csv=rows.map(row=>row.map(s=>'"'+(/^[\s=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"').join(',')).join('\r\n')
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='actionflow.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
- }
- return <div className="stack"><div className="row flex-wrap"><h1>{mine?'My tasks':'Task board'}</h1><Progress tasks={list}/></div>
- <div className="filters"><div className="input"><Search/><input placeholder="Search tasks" value={query} onChange={e=>set({...filters,query:e.target.value})}/></div>
- {!mine&&filter('owner',[['none','Unassigned'],...members.map(m=>[m.id,m.name])])}{filter('status',Object.entries(statuses))}{filter('priority',Object.entries(priorities))}{admin&&filter('meeting',[['none','Manual'],...meetings.map(m=>[m._id,m.title])])}
- <button className="link" onClick={()=>set(reset)}>Clear filters</button><button className="link" onClick={download}><Download/>CSV</button></div>
- <DndContext sensors={sensors} onDragEnd={({active,over})=>{if(over)change.mutate({id:String(active.id),status:over.id as Status})}}>
- <div className="board">{(Object.keys(statuses) as Status[]).filter(s=>!status||s===status).map(s=><Column key={s} tasks={list.filter(t=>t.status===s)} status={s}/>)}</div>
- </DndContext></div>
+export function Board({ mine = false }: { mine?: boolean }) {
+  const { tasks, members, meetings, user, admin } = useWorkspace();
+  const reset = { query: "", owner: "", status: "", priority: "", meeting: "" };
+  const [filters, set] = useState(reset);
+  const { query, owner, status, priority, meeting } = filters;
+  const list = tasks.filter(
+    (t) =>
+      (!mine || t.assignedTo === user.id) &&
+      (!owner || (t.assignedTo || "none") === owner) &&
+      (!priority || t.priority === priority) &&
+      (!status || t.status === status) &&
+      (!meeting || (t.meetingId || "none") === meeting) &&
+      t.title.toLowerCase().includes(query.toLowerCase()),
+  );
+  const change = useStatus();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+  function filter(key: keyof typeof reset, choices: string[][]) {
+    return (
+      <select
+        aria-label={"Filter by " + key}
+        value={filters[key]}
+        onChange={(e) => set({ ...filters, [key]: e.target.value })}
+      >
+        <option value="">
+          All{" "}
+          {key === "priority"
+            ? "priorities"
+            : key === "status"
+              ? "statuses"
+              : key + "s"}
+        </option>
+        {choices.map(([id, name]) => (
+          <option value={id} key={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  function download() {
+    const rows = [
+      ["Title", "Owner", "Status", "Priority", "Deadline"],
+      ...list.map((t) => [
+        t.title,
+        members.find((m) => m.id === t.assignedTo)?.name || "",
+        statuses[t.status],
+        priorities[t.priority],
+        t.dueDate || "",
+      ]),
+    ];
+    const csv = rows
+      .map((row) =>
+        row
+          .map(
+            (s) =>
+              '"' +
+              (/^[\s=+@-]/.test(s) ? "'" : "") +
+              s.replaceAll('"', '""') +
+              '"',
+          )
+          .join(","),
+      )
+      .join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    );
+    a.download = "actionflow.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  return (
+    <div className="stack">
+      <div className="row flex-wrap">
+        <h1>{mine ? "My tasks" : "Task board"}</h1>
+        <Progress tasks={list} />
+      </div>
+      <div className="filters">
+        <div className="input">
+          <Search />
+          <input
+            placeholder="Search tasks"
+            value={query}
+            onChange={(e) => set({ ...filters, query: e.target.value })}
+          />
+        </div>
+        {!mine &&
+          filter("owner", [
+            ["none", "Unassigned"],
+            ...members.map((m) => [m.id, m.name]),
+          ])}
+        {filter("status", Object.entries(statuses))}
+        {filter("priority", Object.entries(priorities))}
+        {admin &&
+          filter("meeting", [
+            ["none", "Manual"],
+            ...meetings.map((m) => [m._id, m.title]),
+          ])}
+        <button className="link" onClick={() => set(reset)}>
+          Clear filters
+        </button>
+        <button className="link" onClick={download}>
+          <Download />
+          CSV
+        </button>
+      </div>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragEnd={({ active, over }) => {
+          if (over)
+            change.mutate({ id: String(active.id), status: over.id as Status });
+        }}
+      >
+        <div className="board">
+          {(Object.keys(statuses) as Status[])
+            .filter((s) => !status || s === status)
+            .map((s) => (
+              <Column
+                key={s}
+                tasks={list.filter((t) => t.status === s)}
+                status={s}
+              />
+            ))}
+        </div>
+      </DndContext>
+    </div>
+  );
 }
-export function TaskModal({task,close}:{task?:Task|null,close:()=>void}){
- const {admin}=useWorkspace()
- const [v,set]=useState(task?fields(task):blank)
- const [text,write]=useState('')
- const path='/tasks'+(task?'/'+task._id:'')
- const save=useMutation({mutationFn:(remove:boolean)=>remove?api(path,'DELETE'):admin?api(path,task?'PUT':'POST',v):api(path+'/status','PATCH',{status:v.status}),onSuccess:async(_,removed)=>{await refresh();close();toast.success(removed?'Task deleted':'Task saved')}})
- const comment=useMutation({mutationFn:()=>api(path+'/comments','POST',{text}),onSuccess:()=>{write('');return refresh()}})
- return <Dialog.Root open onOpenChange={open=>!open&&close()}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="panel modal stack" aria-describedby={undefined}>
- <div className="row"><Dialog.Title>{task?'Task details':'New task'}</Dialog.Title><Dialog.Close aria-label="Close"><X/></Dialog.Close></div>
- <form className="stack" onSubmit={e=>{e.preventDefault();save.mutate(false)}}>
- <Editor value={v} change={set} disabled={!admin}/>
- <label>Status<StatusMenu value={v.status} change={status=>set({...v,status})}/></label>
- <div className="row">{task&&admin&&<Button disabled={save.isPending} type="button" variant="danger" onClick={()=>confirm('Permanently delete this task?')&&save.mutate(true)}><Trash2/>Delete</Button>}<Button className="ml-auto" disabled={save.isPending}>{task?'Save changes':'Create task'}</Button></div></form>
- {task&&<><h3>Comments ({task.comments.length})</h3>{task.comments.map((c,i)=><div className="comment" key={i}><b>{c.name}</b> · {new Date(c.createdAt).toLocaleString()}<p>{c.text}</p></div>)}
- <form className="row" onSubmit={e=>{e.preventDefault();comment.mutate()}}><input placeholder="Add a comment" required maxLength={2000} value={text} onChange={e=>write(e.target.value)}/><Button aria-label="Send comment" disabled={!text.trim()||comment.isPending}><Send/></Button></form></>}
- </Dialog.Content></Dialog.Portal></Dialog.Root>
+export function TaskModal({
+  task,
+  close,
+}: {
+  task?: Task | null;
+  close: () => void;
+}) {
+  const { admin } = useWorkspace();
+  const { user } = useWorkspace();
+  const [v, set] = useState(
+    task
+      ? fields(task)
+      : {
+          ...blank,
+          assignedTo: window.location.pathname === "/mine" ? user.id : null,
+        },
+  );
+  const [text, write] = useState("");
+  const path = "/tasks" + (task ? "/" + task._id : "");
+  const save = useMutation({
+    mutationFn: (remove: boolean) =>
+      remove
+        ? api(path, "DELETE")
+        : admin
+          ? api(path, task ? "PUT" : "POST", v)
+          : api(path + "/status", "PATCH", { status: v.status }),
+    onSuccess: async (_, removed) => {
+      await refresh();
+      close();
+      toast.success(removed ? "Task deleted" : "Task saved");
+    },
+  });
+  const comment = useMutation({
+    mutationFn: () => api(path + "/comments", "POST", { text }),
+    onSuccess: () => {
+      write("");
+      return refresh();
+    },
+  });
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay" />
+        <Dialog.Content
+          className="panel modal stack"
+          aria-describedby={undefined}
+        >
+          <div className="row">
+            <Dialog.Title>{task ? "Task details" : "New task"}</Dialog.Title>
+            <Dialog.Close aria-label="Close">
+              <X />
+            </Dialog.Close>
+          </div>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate(false);
+            }}
+          >
+            <Editor value={v} change={set} disabled={!admin} />
+            <label>
+              Status
+              <StatusMenu
+                value={v.status}
+                change={(status) => set({ ...v, status })}
+              />
+            </label>
+            <div className="row">
+              {task && admin && (
+                <Button
+                  disabled={save.isPending}
+                  type="button"
+                  variant="danger"
+                  onClick={() =>
+                    confirm("Permanently delete this task?") &&
+                    save.mutate(true)
+                  }
+                >
+                  <Trash2 />
+                  Delete
+                </Button>
+              )}
+              <Button className="ml-auto" disabled={save.isPending}>
+                {task ? "Save changes" : "Create task"}
+              </Button>
+            </div>
+          </form>
+          {task && (
+            <>
+              <h3>Comments ({task.comments.length})</h3>
+              {task.comments.map((c, i) => (
+                <div className="comment" key={i}>
+                  <b>{c.name}</b> · {new Date(c.createdAt).toLocaleString()}
+                  <p>{c.text}</p>
+                </div>
+              ))}
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  comment.mutate();
+                }}
+              >
+                <input
+                  placeholder="Add a comment"
+                  required
+                  maxLength={2000}
+                  value={text}
+                  onChange={(e) => write(e.target.value)}
+                />
+                <Button
+                  aria-label="Send comment"
+                  disabled={!text.trim() || comment.isPending}
+                >
+                  <Send />
+                </Button>
+              </form>
+            </>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
