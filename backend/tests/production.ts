@@ -41,6 +41,39 @@ console.log(
   "Rejected weak signing key and unreachable database without leaking URI",
 );
 const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+// Run the development entry against the same isolated replica set, without Atlas access.
+const dev = spawn(process.execPath, ["--import", "tsx", "src/dev.ts"], {
+  windowsHide: true,
+  env: {
+    ...process.env,
+    PORT: port,
+    NODE_ENV: "development",
+    JWT_SECRET: "short",
+    MONGODB_URI: db.getUri("dev_check"),
+    GEMINI_API_KEY: "",
+  },
+});
+let output = "";
+dev.stdout.on("data", (s) => (output += s));
+try {
+  for (
+    let i = 0;
+    i < 150 && !output.includes("API ready") && dev.exitCode === null;
+    i++
+  )
+    await wait(100);
+  assert.ok(output.includes("API ready"));
+  assert.equal((await fetch(url + "health")).status, 200);
+  console.log(
+    "Development entry started with a generated key on isolated MongoDB",
+  );
+} finally {
+  if (dev.exitCode === null) {
+    dev.kill();
+    await once(dev, "exit");
+  }
+  if (!output.includes("API ready")) await db.stop();
+}
 const { child, logs } = launch(db.getUri("production_check"));
 try {
   for (

@@ -7,3 +7,23 @@ dist/
 .data/
 coverage/
 .vercel/
+
+# TypeScript and deployment artifacts
+*.tsbuildinfo
+backend/build/
+backend/.cache/
+
+# Local MongoDB executables, storage and dumps outside .data/
+mongodb-binaries/
+mongod
+mongod.exe
+mongod-*.exe
+mongod-*.exe.md5
+backend/data/db/
+backend/dump/
+WiredTiger*
+*.wt
+mongod.lock
+diagnostic.data/
+*.bson
+*.bson.gz
