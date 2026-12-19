@@ -102,6 +102,7 @@ export function Auth({ signup = false }: { signup?: boolean }) {
       <section className="authLeft">
         <Logo />
         <form
+          noValidate
           className="stack"
           onSubmit={handleSubmit((data) =>
             mutation.mutate({ path: signup ? "signup" : "login", data }),
@@ -129,7 +130,7 @@ export function Auth({ signup = false }: { signup?: boolean }) {
                   {...register("name")}
                 />
               </div>
-              {errors.name?.message}
+              {errors.name && <small role="alert">{errors.name.message}</small>}
             </label>
           )}
           <label>
@@ -143,7 +144,7 @@ export function Auth({ signup = false }: { signup?: boolean }) {
                 {...register("email")}
               />
             </div>
-            {errors.email?.message}
+            {errors.email && <small role="alert">{errors.email.message}</small>}
           </label>
           <label>
             Password
@@ -165,7 +166,9 @@ export function Auth({ signup = false }: { signup?: boolean }) {
                 {show ? <EyeOff /> : <Eye />}
               </button>
             </div>
-            {errors.password?.message}
+            {errors.password && (
+              <small role="alert">{errors.password.message}</small>
+            )}
           </label>
           <Button disabled={mutation.isPending}>
             {mutation.isPending ? (
@@ -239,16 +242,29 @@ export function Onboard() {
         </div>
         <label>
           {join ? "Invitation code" : "Workspace name"}
-          <input key={String(join)} name="value" required maxLength={160} />
+          <input
+            key={String(join)}
+            name="value"
+            pattern=".*\S.*"
+            title="Enter a value, not just spaces"
+            required
+            maxLength={160}
+          />
         </label>
         <Button disabled={mutation.isPending}>
-          Continue <ArrowRight />
+          {mutation.isPending ? (
+            <Spin />
+          ) : (
+            <>
+              Continue <ArrowRight />
+            </>
+          )}
         </Button>
         <Button
           type="button"
           variant="ghost"
           onClick={() => {
-            sessionStorage.clear();
+            sessionStorage.removeItem("token");
             location.reload();
           }}
         >

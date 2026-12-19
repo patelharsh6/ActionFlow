@@ -49,6 +49,7 @@ export function NewMeeting() {
     meetingDate: today(),
     originalNotes: "",
   });
+  const [validation, warn] = useState("");
   const [result, show] = useState<Result>();
   const [items, update] = useState<Draft[]>([]);
   const [approvalId, setId] = useState("");
@@ -61,7 +62,10 @@ export function NewMeeting() {
       setId(crypto.randomUUID());
       update(
         r.tasks.map((t) =>
-          draft(fields({ ...t, extractedOwnerName: t.ownerName }), t.ambiguous),
+          draft(
+            fields({ ...t, status: "TODO", extractedOwnerName: t.ownerName }),
+            t.ambiguous,
+          ),
         ),
       );
       window.scrollTo(0, 0);
@@ -98,9 +102,19 @@ export function NewMeeting() {
             className="panel stack"
             onSubmit={(e) => {
               e.preventDefault();
+              if (analyze.isPending) return;
+              if (!input.title.trim() || !input.originalNotes.trim()) {
+                warn("Enter a meeting title and notes before analyzing.");
+                return;
+              }
+              warn("");
               analyze.mutate();
             }}
           >
+            {validation &&
+              (!input.title.trim() || !input.originalNotes.trim()) && (
+                <p role="alert">{validation}</p>
+              )}
             <h2>
               <FileText /> Meeting details
             </h2>
@@ -169,7 +183,10 @@ export function NewMeeting() {
               </small>
             </div>
             <div className="row flex-wrap">
-              <small>Nothing is saved until you approve.</small>
+              <small>
+                Review before saving. AI analysis sends notes to Gemini when
+                enabled.
+              </small>
               <Button disabled={analyze.isPending}>
                 {analyze.isPending ? (
                   <>
@@ -248,9 +265,17 @@ export function NewMeeting() {
   return (
     <form
       className="stack review"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement)
+          e.preventDefault();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!save.isPending) save.mutate();
+        if (
+          !save.isPending &&
+          (e.nativeEvent as SubmitEvent).submitter?.hasAttribute("data-approve")
+        )
+          save.mutate();
       }}
     >
       <button
@@ -304,7 +329,15 @@ export function NewMeeting() {
           type="button"
           variant="outline"
           disabled={items.length >= 80}
-          onClick={() => update([...items, draft()])}
+          onClick={() => {
+            update([...items, draft()]);
+            requestAnimationFrame(() => {
+              const inputs = document.querySelectorAll<HTMLInputElement>(
+                ".review fieldset input[required]",
+              );
+              inputs[inputs.length - 1]?.focus();
+            });
+          }}
         >
           <Plus />
           Add task
@@ -345,16 +378,16 @@ export function NewMeeting() {
           <Editor
             review
             value={d}
-            disabled={!s}
+            disabled={!s || save.isPending}
             change={(data) => patch(key, { data })}
           />
         </section>
       ))}
-      <div className="panel row sticky bottom-3 flex-wrap">
+      <div className="panel row sticky bottom-3 flex-wrap" aria-live="polite">
         <b>
           {selected.length} of {items.length} selected
         </b>
-        <Button disabled={save.isPending}>
+        <Button data-approve="" disabled={save.isPending}>
           {save.isPending ? <Spin /> : <CheckCircle2 />}
           {selected.length ? "Approve and save" : "Save meeting only"}
         </Button>

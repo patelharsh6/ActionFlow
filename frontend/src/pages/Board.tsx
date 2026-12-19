@@ -25,14 +25,14 @@ import { useWorkspace } from "../hooks/useWorkspace";
 import { Editor, StatusMenu } from "../components/Editor";
 import { Avatar, Progress } from "../components/common";
 import { Button } from "../components/ui/button";
-import { api, refresh } from "../services/api";
+import { api, refreshTasks } from "../services/api";
 import { blank, fields, format, late } from "../utils";
 import { priorities, statuses, type Status, type Task } from "../types";
 function useStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: Status }) =>
       api("/tasks/" + id + "/status", "PATCH", { status }),
-    onSuccess: refresh,
+    onSuccess: refreshTasks,
   });
 }
 function Card({ task: t }: { task: Task }) {
@@ -62,6 +62,8 @@ function Card({ task: t }: { task: Task }) {
           {...attributes}
           {...listeners}
           aria-label="Drag task"
+          tabIndex={-1}
+          title="Drag or use the status menu"
           className="touch-none cursor-grab"
         >
           <GripVertical />
@@ -195,6 +197,7 @@ export function Board({ mine = false }: { mine?: boolean }) {
         <div className="input">
           <Search />
           <input
+            aria-label="Search tasks"
             placeholder="Search tasks"
             value={query}
             onChange={(e) => set({ ...filters, query: e.target.value })}
@@ -224,7 +227,11 @@ export function Board({ mine = false }: { mine?: boolean }) {
         sensors={sensors}
         collisionDetection={pointerWithin}
         onDragEnd={({ active, over }) => {
-          if (over)
+          if (
+            over &&
+            !change.isPending &&
+            tasks.find((t) => t._id === active.id)?.status !== over.id
+          )
             change.mutate({ id: String(active.id), status: over.id as Status });
         }}
       >
@@ -250,8 +257,7 @@ export function TaskModal({
   task?: Task | null;
   close: () => void;
 }) {
-  const { admin } = useWorkspace();
-  const { user } = useWorkspace();
+  const { admin, user } = useWorkspace();
   const [v, set] = useState(
     task
       ? fields(task)
@@ -270,7 +276,7 @@ export function TaskModal({
           ? api(path, task ? "PUT" : "POST", v)
           : api(path + "/status", "PATCH", { status: v.status }),
     onSuccess: async (_, removed) => {
-      await refresh();
+      await refreshTasks();
       close();
       toast.success(removed ? "Task deleted" : "Task saved");
     },
@@ -279,7 +285,7 @@ export function TaskModal({
     mutationFn: () => api(path + "/comments", "POST", { text }),
     onSuccess: () => {
       write("");
-      return refresh();
+      return refreshTasks();
     },
   });
   return (
@@ -300,7 +306,7 @@ export function TaskModal({
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              save.mutate(false);
+              if (!save.isPending) save.mutate(false);
             }}
           >
             <Editor value={v} change={set} disabled={!admin} />
@@ -344,10 +350,11 @@ export function TaskModal({
                 className="row"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  comment.mutate();
+                  if (text.trim() && !comment.isPending) comment.mutate();
                 }}
               >
                 <input
+                  aria-label="Add a comment"
                   placeholder="Add a comment"
                   required
                   maxLength={2000}

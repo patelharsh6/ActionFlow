@@ -4,7 +4,7 @@
   color: #1a2035;
   background: #f7f8fc;
   font-size: 14px;
-  --muted: #667086;
+  --muted: #535f75;
   --line: #e3e6ee;
   --indigo: #5545df;
 }
@@ -94,7 +94,7 @@ fieldset:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #a5b4fc;
+  outline: 3px solid #5545df;
   outline-offset: 3px;
 }
 .btn {
@@ -168,7 +168,7 @@ select,
 }
 input::placeholder,
 textarea::placeholder {
-  color: #929bad;
+  color: #67748a;
 }
 textarea {
   resize: vertical;
@@ -917,4 +917,129 @@ body > .overlay {
 }
 .meetingGrid small.text-right {
   justify-content: flex-end;
+}
+aside {
+  overflow-y: auto;
+}
+input,
+textarea,
+select,
+button {
+  scroll-margin-block: 90px;
+}
+label small[role="alert"] {
+  margin-top: 6px;
+}
+fieldset:disabled {
+  opacity: 1;
+}
+.review fieldset:disabled {
+  opacity: 0.65;
+}
+.modal fieldset:disabled :is(input, textarea, select) {
+  color: #424b61;
+  background: #f6f7fb;
+  opacity: 1;
+  -webkit-text-fill-color: #424b61;
+}
+.modal :is(textarea, input, select) {
+  min-width: 0;
+}
+.modal textarea {
+  field-sizing: content;
+  max-height: 13rem;
+}
+.modal .row {
+  flex-wrap: wrap;
+}
+.modal .row input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 120px;
+}
+.line > div,
+.line > b,
+.workspace,
+.review .flex > div {
+  min-width: 0;
+}
+.line b,
+.line small,
+.comment,
+.title,
+.workspace,
+.review p {
+  overflow-wrap: anywhere;
+}
+.line:hover:is(a, button) {
+  background: #f7f8ff;
+}
+.review .sticky {
+  z-index: 3;
+}
+.meetingGrid .row > small {
+  flex: 1 1 210px;
+}
+.review fieldset {
+  scroll-margin-bottom: 110px;
+}
+.meetingGrid .row > small {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .review .sticky {
+    bottom: 0;
+    gap: 8px;
+    padding: 10px;
+  }
+  .review .sticky b {
+    font-size: 12px;
+  }
+  .review .sticky button {
+    flex-grow: 1;
+  }
+  header .mobile,
+  aside button,
+  .review button[aria-label],
+  .modal button[aria-label] {
+    min-width: 32px;
+    min-height: 32px;
+    display: grid;
+    place-items: center;
+  }
+  .modal {
+    max-height: 95dvh;
+  }
+  .auth input:not([type="checkbox"]),
+  .shell input:not([type="checkbox"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .meetingGrid .row {
+    flex-wrap: wrap;
+  }
+  .meetingGrid .primary {
+    width: 100%;
+  }
+  .auth .input input:not([type="checkbox"]) {
+    min-width: 0;
+  }
+  .line {
+    flex-wrap: wrap;
+  }
+  .line > .flex-1 {
+    min-width: 90px;
+  }
+  .lane {
+    min-height: 120px;
+  }
+}
+@media (max-width: 640px) {
+  .teammate .progress {
+    flex-basis: 100%;
+    margin-left: 41px;
+  }
+  .line.teammate .flex-1 {
+    min-width: 130px;
+  }
 }

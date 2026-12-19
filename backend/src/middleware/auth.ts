@@ -25,6 +25,8 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   } catch {
     fail(401, "Session expired. Please sign in again.");
   }
+  if (typeof sub !== "string" || !/^[a-f0-9]{24}$/.test(sub))
+    fail(401, "Invalid session");
   const user = await User.findById(sub);
   if (!user || (user.expiresAt && user.expiresAt <= new Date()))
     fail(401, "Session expired");

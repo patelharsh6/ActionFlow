@@ -13,7 +13,7 @@ import {
   members,
 } from "../middleware/auth.js";
 import { login, name, notes, task, id, status } from "../validators/index.js";
-import { analyze } from "../services/extract.js";
+import { analyzeOnce } from "../services/extract.js";
 import { demo } from "../services/demo.js";
 import { base, scope, validateOwners } from "../utils/workspace.js";
 import { approveMeeting } from "../controllers/meetings.js";
@@ -24,8 +24,16 @@ const limit = (limit: number) =>
     windowMs: 900000,
     message: { message: "Too many requests. Try again in 15 minutes." },
   });
-api.get("/health", (_, res) =>
-  res.json({ ok: mongoose.connection.readyState === 1 }),
+api.get("/health", (_, res) => {
+  const ok = mongoose.connection.readyState === 1;
+  res.status(ok ? 200 : 503).json({ ok });
+});
+api.use((_, res, next) =>
+  mongoose.connection.readyState === 1
+    ? next()
+    : res
+        .status(503)
+        .json({ message: "Database unavailable. Please retry shortly." }),
 );
 api.post("/auth/demo", limit(6), async (_, res) => res.json(await demo()));
 api.post("/auth/signup", limit(15), async (req, res) => {
@@ -96,14 +104,19 @@ api.post("/invite", admin, async (req, res) => {
 });
 api.post("/meetings/analyze", admin, limit(15), async (req, res) =>
   res.json(
-    await analyze(notes.parse(req.body), await members(req.workspaceId)),
+    await analyzeOnce(
+      req.workspaceId,
+      req.user.id,
+      notes.parse(req.body),
+      await members(req.workspaceId),
+    ),
   ),
 );
 api.post("/meetings", admin, approveMeeting);
 api.get("/meetings", admin, async (req, res) =>
   res.json(
     await Meeting.find({ workspaceId: req.workspaceId })
-      .select("-originalNotes -keyDecisions")
+      .select("title meetingDate createdBy")
       .sort({ meetingDate: -1, createdAt: -1 }),
   ),
 );
@@ -116,7 +129,7 @@ api.get("/meetings/:id", admin, async (req, res) =>
   ),
 );
 api.get("/tasks", async (req, res) =>
-  res.json(await Task.find(scope(req)).sort({ createdAt: -1 })),
+  res.json(await Task.find(scope(req)).sort({ createdAt: -1 }).lean()),
 );
 api.post("/tasks", admin, async (req, res) => {
   const data = task.parse(req.body);

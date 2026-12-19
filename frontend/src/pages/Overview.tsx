@@ -15,9 +15,14 @@ import {
   Users,
 } from "lucide-react";
 import { useWorkspace } from "../hooks/useWorkspace";
-import { api, refresh, copy } from "../services/api";
+import { api, client, copy } from "../services/api";
 import { format, late, today, done } from "../utils";
-import { statuses, type Task, type Meeting } from "../types";
+import {
+  statuses,
+  type Task,
+  type Meeting,
+  type MeetingSummary,
+} from "../types";
 import { Avatar, Empty, Loading, Progress } from "../components/common";
 import { Button } from "../components/ui/button";
 function Rows({ tasks }: { tasks: Task[] }) {
@@ -35,7 +40,7 @@ function Rows({ tasks }: { tasks: Task[] }) {
     <Empty>No tasks to show</Empty>
   );
 }
-function History({ list }: { list: Meeting[] }) {
+function History({ list }: { list: MeetingSummary[] }) {
   const { members, tasks } = useWorkspace();
   return list.length ? (
     list.map((m) => (
@@ -186,6 +191,7 @@ export function Meetings() {
       <div className="input">
         <Search />
         <input
+          aria-label="Search meetings"
           placeholder="Search meetings"
           value={q}
           onChange={(e) => set(e.target.value)}
@@ -264,7 +270,7 @@ export function Team() {
   const { workspace, members, tasks, user } = useWorkspace();
   const invite = useMutation({
     mutationFn: () => api("/invite", "POST"),
-    onSuccess: refresh,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["me"] }),
   });
   return (
     <div className="stack">
@@ -299,7 +305,7 @@ export function Team() {
       </section>
       <section className="panel">
         {members.map((m) => (
-          <div key={m.id} className="line flex-wrap">
+          <div key={m.id} className="line flex-wrap teammate">
             <Avatar name={m.name} />
             <div className="flex-1">
               <b>{m.name}</b>

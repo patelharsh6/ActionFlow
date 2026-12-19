@@ -41,9 +41,16 @@ export type Notes = {
 export type Report = { summary: string; keyDecisions: string[] };
 export type Result = Report & {
   fallback: boolean;
-  tasks: (Fields & { ownerName: string | null; ambiguous: boolean })[];
+  tasks: (Omit<Fields, "status" | "extractedOwnerName"> & {
+    ownerName: string | null;
+    ambiguous: boolean;
+  })[];
 };
 export type Meeting = Notes & Report & { _id: string; createdBy: string };
+export type MeetingSummary = Pick<
+  Meeting,
+  "_id" | "title" | "meetingDate" | "createdBy"
+>;
 export type Stats = {
   total: number;
   active: number;

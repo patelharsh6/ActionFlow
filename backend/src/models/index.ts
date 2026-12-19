@@ -57,34 +57,35 @@ const meeting = new Schema(
   options,
 );
 meeting.index({ workspaceId: 1, approvalId: 1 }, { unique: true });
+meeting.index({ workspaceId: 1, meetingDate: -1, createdAt: -1 });
 export const Meeting = model("Meeting", meeting);
 export const priorities = ["LOW", "MEDIUM", "HIGH"] as const;
 export const statuses = ["TODO", "IN_PROGRESS", "COMPLETED"] as const;
-export const Task = model(
-  "Task",
-  new Schema(
-    {
-      workspaceId: ref("Workspace"),
-      meetingId: ref("Meeting", false),
-      createdBy: ref("User"),
-      assignedTo: ref("User", false),
-      title: { ...name, maxlength: 300 },
-      description: String,
-      sourceText: String,
-      extractedOwnerName: String,
-      dueDate: String,
-      priority: { type: String, enum: priorities, default: "MEDIUM" },
-      status: { type: String, enum: statuses, default: "TODO" },
-      comments: [
-        {
-          author: ref("User"),
-          name: String,
-          text: { type: String, required: true, maxlength: 2000 },
-          createdAt: { type: Date, default: Date.now },
-        },
-      ],
-      expiresAt: expiry,
-    },
-    options,
-  ),
+const taskSchema = new Schema(
+  {
+    workspaceId: ref("Workspace"),
+    meetingId: ref("Meeting", false),
+    createdBy: ref("User"),
+    assignedTo: ref("User", false),
+    title: { ...name, maxlength: 300 },
+    description: String,
+    sourceText: String,
+    extractedOwnerName: String,
+    dueDate: String,
+    priority: { type: String, enum: priorities, default: "MEDIUM" },
+    status: { type: String, enum: statuses, default: "TODO" },
+    comments: [
+      {
+        author: ref("User"),
+        name: String,
+        text: { type: String, required: true, maxlength: 2000 },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    expiresAt: expiry,
+  },
+  options,
 );
+taskSchema.index({ workspaceId: 1, createdAt: -1 });
+taskSchema.index({ workspaceId: 1, assignedTo: 1, createdAt: -1 });
+export const Task = model("Task", taskSchema);

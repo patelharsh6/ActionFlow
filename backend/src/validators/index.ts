@@ -36,7 +36,7 @@ export const extraction = z.object({
     .array(
       z.object({
         ...fields,
-        sourceText: fields.sourceText.min(1),
+        sourceText: fields.sourceText.trim().min(1),
         ownerName: name.nullable(),
       }),
     )

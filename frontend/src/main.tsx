@@ -37,7 +37,7 @@ function Root() {
         <Route path="*" element={<Navigate replace to="/login" />} />
       </Routes>
     );
-  if (me.error)
+  if (me.error && !me.data)
     return (
       <div className="center">
         {me.error.message}
@@ -54,7 +54,13 @@ createRoot(document.getElementById("root")!).render(
       <Suspense fallback={<Loading />}>
         <Root />
       </Suspense>
-      <Toaster richColors position="bottom-right" />
+      <Toaster
+        richColors
+        closeButton
+        visibleToasts={1}
+        duration={2600}
+        position="top-right"
+      />
     </BrowserRouter>
   </QueryClientProvider>,
 );

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQueries } from "@tanstack/react-query";
 import {
   Link,
@@ -21,7 +21,7 @@ import {
   Building2,
   X,
 } from "lucide-react";
-import type { Me, Meeting, Member, Stats, Task } from "../types";
+import type { Me, MeetingSummary, Member, Stats, Task } from "../types";
 import { Context } from "../hooks/useWorkspace";
 import { api, logout, refresh } from "../services/api";
 import { today } from "../utils";
@@ -34,6 +34,26 @@ export function Workspace({ me }: { me: Me }) {
   const { admin, user, workspace } = me;
   const [active, set] = useState<Task | null | undefined>();
   const [open, toggle] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closer.current?.focus();
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") toggle(false);
+    };
+    const resize = () => {
+      if (window.innerWidth > 880) toggle(false);
+    };
+    const trigger = opener.current;
+    window.addEventListener("keydown", escape);
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", resize);
+      trigger?.focus();
+    };
+  }, [open]);
   const path = useLocation().pathname;
   const queries = useQueries({
     queries: [
@@ -49,7 +69,7 @@ export function Workspace({ me }: { me: Me }) {
       },
       {
         queryKey: ["meetings"],
-        queryFn: () => api<Meeting[]>("/meetings"),
+        queryFn: () => api<MeetingSummary[]>("/meetings"),
         enabled: admin,
       },
     ],
@@ -75,10 +95,15 @@ export function Workspace({ me }: { me: Me }) {
       to: "/board",
       title: "Task Board",
       Icon: Columns3,
-      el: <Board />,
+      el: <Board key="all" />,
       restricted: true,
     },
-    { to: "/mine", title: "My Tasks", Icon: ListChecks, el: <Board mine /> },
+    {
+      to: "/mine",
+      title: "My Tasks",
+      Icon: ListChecks,
+      el: <Board key="mine" mine />,
+    },
     {
       to: "/team",
       title: "Team Members",
@@ -101,6 +126,7 @@ export function Workspace({ me }: { me: Me }) {
         <Logo />
         <button
           className="mobile absolute right-3 top-6"
+          ref={closer}
           aria-label="Close"
           onClick={() => toggle(false)}
         >
@@ -134,10 +160,12 @@ export function Workspace({ me }: { me: Me }) {
           </div>
         </div>
       </aside>
-      <main>
+      <main inert={open}>
         <header>
           <button
             className="mobile"
+            ref={opener}
+            aria-expanded={open}
             aria-label="Open navigation"
             onClick={() => toggle(true)}
           >

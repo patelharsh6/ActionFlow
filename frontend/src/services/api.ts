@@ -22,9 +22,13 @@ export async function api<T>(
 ): Promise<T> {
   const token = sessionStorage.getItem("token");
   const response = await fetch(
-    (import.meta.env.VITE_API_URL || "http://localhost:5000/api") + path,
+    (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(
+      /\/+$/,
+      "",
+    ) + path,
     {
       method,
+      signal: AbortSignal.timeout(path === "/meetings/analyze" ? 55000 : 30000),
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -44,6 +48,10 @@ export async function api<T>(
   return data;
 }
 export const refresh = () => client.invalidateQueries();
+export const refreshTasks = () =>
+  client.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === "tasks" || q.queryKey[0] === "stats",
+  });
 export async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);

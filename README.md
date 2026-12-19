@@ -4,6 +4,8 @@
 
 For a walkthrough, choose **Try Demo → New Meeting → Use Sample Notes → Analyze Meeting**. Review the source quotes, resolve missing owners, and approve. Open the board to move a card or change its status. Each demo has a distinct workspace, fictional data and a two-hour session. Invitations are disabled there.
 
+[Assessment checklist](QA_REPORT.md) · [Extraction results](AI_EVALUATION.md) · [Interview guide](INTERVIEW_PREP.md)
+
 ## Run locally
 
 Use Node.js 24 LTS or a newer compatible release with npm. From the repository root, install each application independently.
@@ -42,6 +44,8 @@ The frontend uses only `VITE_API_URL`, defaulting to `http://localhost:5000/api`
 
 ## Design
 
+React keeps draft edits local until approval. Express separates API credentials and permissions from the UI. MongoDB stores variable-length decisions and comment threads alongside indexed relationships. The official Gemini SDK supports schema-guided extraction and fits behind a single service that can be tested with mock responses.
+
 ```mermaid
 flowchart LR
   Browser[React SPA on Vercel] -->|REST + bearer JWT| API[Express on Render]
@@ -62,9 +66,9 @@ flowchart LR
 ## Extraction and review
 
 1. The API validates up to 30,000 characters of notes. Gemini receives untrusted text and a response schema. It has no tools or database access.
-2. Zod checks the JSON. Each source sentence must occur in the input. Missing or unsupported owners stay unassigned. Exact case-insensitive matches take precedence over a unique first name. Ambiguous matches require human selection.
-3. Relative dates use the meeting date. “Next week” means the next Monday. Multiple possible weekdays remain unresolved. The fallback handles common English commitments, decisions, urgency, weekdays and ISO dates. It can miss indirect commitments, compound sentences or unfamiliar date formats.
-4. The service allows one retry for malformed or transient failures. Missing credentials, quota failures or exhausted retries use a labeled fallback. Review all suggestions, including quotes and dates. A model can misinterpret a commitment even with a valid source.
+2. Zod checks the JSON. Each source sentence must match an input sentence, allowing omitted final punctuation. The service checks title words, actor evidence, negations and explicit calendar expressions. Missing or unsupported owners stay unassigned. Exact case-insensitive matches take precedence over a unique first name. Ambiguous matches require human selection.
+3. Relative dates use the meeting date. “Next week” means the next Monday. Multiple possible weekdays remain unresolved. The fallback handles common English commitments, speaker labels, decisions, urgency, weekdays, ISO dates, named dates with years and limited mixed Hindi-English phrasing. It can miss indirect commitments, compound sentences or unfamiliar date formats.
+4. Concurrent identical analysis requests from the same admin share one in-flight result. The service allows one retry for malformed or transient failures. Missing credentials, quota failures or exhausted retries use a labeled fallback. Review all suggestions, including quotes and dates. A model can misinterpret a commitment even with a valid source.
 5. The admin edits, deselects, removes or adds tasks. Only explicit approval writes the draft. Refreshing the review page loses unsaved edits. The board also supports manual creation.
 
 ## Permissions
@@ -93,16 +97,30 @@ All paths are relative to `/api`. Send JSON and `Authorization: Bearer <token>` 
 
 ## Verification
 
+| Check | Observed result |
+| --- | --- |
+| Backend unit and API tests | 17 passed, 0 failed |
+| Offline extraction regression | 18/18 examples, 17/17 expected tasks recovered |
+| Live Gemini | One synthetic request, 3/3 tasks, 1,189 ms |
+| Chrome | Admin and member workflow, error recovery, desktop and mobile passed |
+| Release checks | Both builds, type checks and linters passed. Local production smoke test passed |
+
+The live check is a single observation. The offline suite measures the rule-based fallback. No hosted deployment was tested.
+
 ```sh
 npm --prefix backend run lint
 npm --prefix backend run build
 npm --prefix backend test
 npm --prefix frontend run lint
 npm --prefix frontend run build
+npm --prefix backend run evaluate
 npm --prefix backend run test:browser
+npm --prefix backend run test:production
 ```
 
 Backend tests use Node’s test runner, injected mock Gemini responses, Supertest and temporary MongoDB. Browser tests require both installations and Chrome. They run Vite and Express on ports 5187 and 5087 against an isolated replica set, disable Gemini, and capture desktop and mobile screenshots in ignored `frontend/.data`. They cover onboarding, permissions through the UI, review, assignment, comments, deletion, filters, drag-and-drop, refresh, demo access and console errors.
+
+The production test requires both builds. It starts the compiled API with an isolated replica set and checks startup failures, CORS, health and the SPA rewrite configuration. Copy actions in Chrome use a test clipboard.
 
 Optional `npm --prefix backend run check:live` pings a configured Atlas SRV database without writing, checks model access and sends synthetic sample notes to Gemini. This uses provider quota. Inspect the reported fallback flag and counts.
 
@@ -114,6 +132,8 @@ Optional `npm --prefix backend run check:live` pings a configured Atlas SRV data
 4. **Vercel** — import the same repository with root `frontend`, Vite preset, install `npm ci`, build `npm run build`, output `dist`. Set VITE_API_URL to the Render HTTPS origin followed by `/api`. The included vercel.json handles SPA refreshes.
 5. Confirm CLIENT_URL equals the final Vercel origin exactly. Redeploy after changing environment values. Verify health, sign-up, invitation, approval, a member status update and a deep-link refresh. Use synthetic notes until your team has approved provider data handling.
 
-## Trade-offs and next steps
+## Known limitations and next steps
+
+The extraction checks can miss paraphrases, multiple actions in a sentence and ambiguous dates. Human review remains necessary. The browser holds unsaved review edits in memory. Full testing on hosted infrastructure still requires an authorized deployment.
 
 One workspace per user and full-list queries keep this version straightforward for small teams. Rate limits are per API process. Add pagination, server-side aggregates, session revocation, shared rate limits for horizontal scaling and an audit trail before expanding to larger organizations. The dashboard refreshes after mutations, on window focus and on reload. It does not stream live updates.
