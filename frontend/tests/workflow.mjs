@@ -11,6 +11,7 @@ mkdirSync(".data", { recursive: true });
 async function page(width) {
   const p = await browser.newPage({
     deviceScaleFactor: 0.55,
+    hasTouch: width === 390,
     viewport: { width, height: 900 },
   });
   // Exercise both copy buttons without changing the system clipboard.
@@ -157,6 +158,10 @@ try {
   await m.setViewportSize({ width: 390, height: 900 });
   await m.getByLabel("Task status").first().selectOption("COMPLETED");
   await m.getByText("1/3 complete").waitFor();
+  await m
+    .locator("article[aria-busy=true]")
+    .first()
+    .waitFor({ state: "hidden" });
   await m.reload();
   await m.getByText("1/3 complete").waitFor();
   await go(a, "Dashboard");
@@ -212,6 +217,10 @@ try {
   await a.locator(".lane.over").waitFor();
   await a.mouse.up();
   await a.locator(".lane").nth(1).locator("article").waitFor();
+  await a
+    .locator("article[aria-busy=true]")
+    .first()
+    .waitFor({ state: "hidden" });
   await click(a, "Clear filters");
   await a.reload();
   await a
@@ -219,6 +228,106 @@ try {
     .nth(1)
     .getByText(/payment failure/)
     .waitFor();
+  // Use a real touch pointer on the member's stacked board. The grip should
+  // drag without turning an ordinary swipe on the card into a move.
+  await m.reload();
+  const mobileLanes = m.locator(".lane");
+  await mobileLanes.nth(0).locator("article").first().waitFor();
+  const from = mobileLanes.nth(0).locator("article").last();
+  const mobileTitle = await from.locator(".title").innerText();
+  await from.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const grip = await from.getByLabel("Drag task").boundingBox();
+  const dest = await mobileLanes.nth(1).boundingBox();
+  const input = await m.context().newCDPSession(m);
+  const touch = (type, x, y) =>
+    input.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+  const x = grip.x + grip.width / 2,
+    y = grip.y + grip.height / 2;
+  await touch("touchStart", x, y);
+  for (let i = 1; i <= 14; i++)
+    await touch(
+      "touchMove",
+      x + ((190 - x) * i) / 14,
+      y + ((dest.y + 45 - y) * i) / 14,
+    );
+  await touch("touchEnd");
+  await mobileLanes.nth(1).getByText(mobileTitle, { exact: true }).waitFor();
+  await m
+    .locator("article[aria-busy=true]")
+    .first()
+    .waitFor({ state: "hidden" });
+  await m.reload();
+  await mobileLanes.nth(1).getByText(mobileTitle, { exact: true }).waitFor();
+  console.log("Mobile member touch drag persisted");
+  await mobileLanes
+    .nth(1)
+    .locator("article")
+    .filter({ hasText: mobileTitle })
+    .getByLabel("Task status")
+    .selectOption("TODO");
+  await mobileLanes.nth(0).getByText(mobileTitle, { exact: true }).waitFor();
+  await m
+    .locator("article[aria-busy=true]")
+    .first()
+    .waitFor({ state: "hidden" });
+  // A drop next to a low card must work even if the destination only has one card.
+  await a.setViewportSize({ width: 1440, height: 1150 });
+  const lanes = a.locator(".lane");
+  const moveCard = async (card, to, grip = false) => {
+    const source = await card
+      .locator(grip ? '[aria-label="Drag task"]' : ".title")
+      .boundingBox();
+    const target = await lanes.nth(to).boundingBox();
+    const y = source.y + source.height / 2;
+    await a.mouse.move(source.x + source.width / 2, y);
+    await a.mouse.down();
+    await a.mouse.move(target.x + target.width / 2, y, { steps: 18 });
+    await a.mouse.up();
+  };
+  const todo = lanes.nth(0).locator("article");
+  await todo.nth(2).waitFor();
+  const firstTitle = await todo.nth(2).locator(".title").innerText();
+  let release;
+  const hold = new Promise((resolve) => {
+    release = resolve;
+  });
+  const statusRoute = "**/tasks/*/status";
+  await a.route(
+    statusRoute,
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await moveCard(todo.nth(2), 1);
+  const moved = lanes.nth(1).getByText(firstTitle, { exact: true });
+  try {
+    await moved.waitFor({ timeout: 2000 });
+    assert.equal(await a.getByRole("dialog").count(), 0);
+    const secondTitle = await todo.first().locator(".title").innerText();
+    await moveCard(todo.first(), 2, true);
+    await lanes
+      .nth(2)
+      .getByText(secondTitle, { exact: true })
+      .waitFor({ timeout: 2000 });
+  } finally {
+    release();
+  }
+  await a
+    .locator("article[aria-busy=true]")
+    .first()
+    .waitFor({ state: "hidden" });
+  await a.reload();
+  await moved.waitFor();
+  assert.equal(await todo.count(), 1);
+  assert.equal(await lanes.nth(2).locator("article").count(), 2);
+  console.log(
+    "Full-card drag to short lane and concurrent grip move persisted",
+  );
   const d = await page(1280);
   await d.goto(base);
   await click(d, "Try Demo");
@@ -226,6 +335,20 @@ try {
   await capture(d, "demo");
   assert.deepEqual(errors, []);
   // Expected negative HTTP responses are checked separately from the clean workflow.
+  const failedTitle = await todo.first().locator(".title").innerText();
+  await a.route(
+    statusRoute,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { message: "Status update unavailable" },
+      }),
+    { times: 1 },
+  );
+  await moveCard(todo.first(), 2);
+  await a.getByText("Status update unavailable").waitFor();
+  await lanes.nth(0).getByText(failedTitle, { exact: true }).waitFor();
+  console.log("Failed move rolled back");
   const n = await page(375);
   await n.goto(base + "/board");
   await n.getByText("Welcome back").waitFor();

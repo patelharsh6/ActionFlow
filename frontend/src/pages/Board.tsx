@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   DndContext,
+  DragOverlay,
   pointerWithin,
   useDraggable,
   useDroppable,
@@ -25,51 +26,54 @@ import { useWorkspace } from "../hooks/useWorkspace";
 import { Editor, StatusMenu } from "../components/Editor";
 import { Avatar, Progress } from "../components/common";
 import { Button } from "../components/ui/button";
-import { api, refreshTasks } from "../services/api";
+import { api, client, refreshTasks } from "../services/api";
 import { blank, fields, format, late } from "../utils";
 import { priorities, statuses, type Status, type Task } from "../types";
-function useStatus() {
-  return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: Status }) =>
-      api("/tasks/" + id + "/status", "PATCH", { status }),
-    onSuccess: refreshTasks,
-  });
-}
-function Card({ task: t }: { task: Task }) {
+type Move = (id: string, status: Status) => void;
+function Card({
+  task: t,
+  saving,
+  move,
+}: {
+  task: Task;
+  saving: boolean;
+  move: Move;
+}) {
   const { members, edit } = useWorkspace();
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: t._id,
+    disabled: saving,
   });
-  const change = useStatus();
   const owner = members.find((m) => m.id === t.assignedTo);
   return (
     <article
       ref={setNodeRef}
-      className="card stack"
-      style={
-        transform
-          ? {
-              transform:
-                "translate(" + transform.x + "px," + transform.y + "px)",
-              zIndex: 5,
-            }
-          : {}
-      }
+      className={"card stack" + (isDragging ? " dragging" : "")}
+      aria-busy={saving}
+      onPointerDown={(event) => {
+        const target = event.target as Element;
+        if (
+          target.closest("select") ||
+          (event.pointerType === "touch" && !target.closest(".drag-handle"))
+        )
+          return;
+        listeners?.onPointerDown?.(event);
+      }}
     >
       <div className="row">
         <span className={"badge " + t.priority}>{priorities[t.priority]}</span>
         <button
           {...attributes}
-          {...listeners}
+          disabled={saving}
           aria-label="Drag task"
           tabIndex={-1}
           title="Drag or use the status menu"
-          className="touch-none cursor-grab"
+          className="drag-handle touch-none cursor-grab"
         >
           <GripVertical />
         </button>
       </div>
-      <button className="title" onClick={() => edit(t)}>
+      <button className="title" disabled={saving} onClick={() => edit(t)}>
         {t.title}
       </button>
       <div className="row">
@@ -82,13 +86,23 @@ function Card({ task: t }: { task: Task }) {
       </div>
       <StatusMenu
         value={t.status}
-        disabled={change.isPending}
-        change={(status) => change.mutate({ id: t._id, status })}
+        disabled={saving}
+        change={(status) => move(t._id, status)}
       />
     </article>
   );
 }
-function Column({ tasks, status }: { tasks: Task[]; status: Status }) {
+function Column({
+  tasks,
+  status,
+  pending,
+  move,
+}: {
+  tasks: Task[];
+  status: Status;
+  pending: Record<string, Status>;
+  move: Move;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const { admin, edit } = useWorkspace();
   return (
@@ -108,7 +122,7 @@ function Column({ tasks, status }: { tasks: Task[]; status: Status }) {
         )}
       </div>
       {tasks.map((t) => (
-        <Card task={t} key={t._id} />
+        <Card task={t} key={t._id} saving={!!pending[t._id]} move={move} />
       ))}
       {!tasks.length && <p className="dashed">No tasks here</p>}
     </div>
@@ -119,16 +133,46 @@ export function Board({ mine = false }: { mine?: boolean }) {
   const reset = { query: "", owner: "", status: "", priority: "", meeting: "" };
   const [filters, set] = useState(reset);
   const { query, owner, status, priority, meeting } = filters;
-  const list = tasks.filter(
-    (t) =>
-      (!mine || t.assignedTo === user.id) &&
-      (!owner || (t.assignedTo || "none") === owner) &&
-      (!priority || t.priority === priority) &&
-      (!status || t.status === status) &&
-      (!meeting || (t.meetingId || "none") === meeting) &&
-      t.title.toLowerCase().includes(query.toLowerCase()),
-  );
-  const change = useStatus();
+  const [dragging, setDragging] = useState<Task | null>(null);
+  // Pending moves stay visible during refetches, independently for each card.
+  const [pending, setPending] = useState<Record<string, Status>>({});
+  const change = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Status }) =>
+      api<Task>("/tasks/" + id + "/status", "PATCH", { status }),
+    onSuccess: async (updated) => {
+      await client.cancelQueries({ queryKey: ["tasks"] });
+      client.setQueryData<Task[]>(["tasks"], (current) =>
+        current?.map((t) => (t._id === updated._id ? updated : t)),
+      );
+      void client.invalidateQueries({ queryKey: ["stats"] });
+    },
+    onSettled: (_, error, { id }) => {
+      setPending((old) => {
+        const next = { ...old };
+        delete next[id];
+        return next;
+      });
+      if (error) void refreshTasks();
+    },
+  });
+  const move: Move = (id, status) => {
+    if (pending[id] || tasks.find((t) => t._id === id)?.status === status)
+      return;
+    setPending((old) => ({ ...old, [id]: status }));
+    change.mutate({ id, status });
+  };
+  const list = tasks
+    .map((t) => (pending[t._id] ? { ...t, status: pending[t._id] } : t))
+    .filter(
+      (t) =>
+        (!mine || t.assignedTo === user.id) &&
+        (!owner || (t.assignedTo || "none") === owner) &&
+        (!priority || t.priority === priority) &&
+        (!status || t.status === status) &&
+        (!meeting || (t.meetingId || "none") === meeting) &&
+        t.title.toLowerCase().includes(query.toLowerCase()),
+    );
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
@@ -226,13 +270,13 @@ export function Board({ mine = false }: { mine?: boolean }) {
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
+        onDragStart={({ active }) =>
+          setDragging(list.find((t) => t._id === active.id) ?? null)
+        }
+        onDragCancel={() => setDragging(null)}
         onDragEnd={({ active, over }) => {
-          if (
-            over &&
-            !change.isPending &&
-            tasks.find((t) => t._id === active.id)?.status !== over.id
-          )
-            change.mutate({ id: String(active.id), status: over.id as Status });
+          setDragging(null);
+          if (over) move(String(active.id), over.id as Status);
         }}
       >
         <div className="board">
@@ -241,11 +285,27 @@ export function Board({ mine = false }: { mine?: boolean }) {
             .map((s) => (
               <Column
                 key={s}
+                pending={pending}
+                move={move}
                 tasks={list.filter((t) => t.status === s)}
                 status={s}
               />
             ))}
         </div>
+        <DragOverlay dropAnimation={null}>
+          {dragging && (
+            <div className="card stack drag-preview" aria-hidden="true">
+              <span className={"badge " + dragging.priority}>
+                {priorities[dragging.priority]}
+              </span>
+              <b>{dragging.title}</b>
+              <small>
+                <CalendarDays />
+                {format(dragging.dueDate)}
+              </small>
+            </div>
+          )}
+        </DragOverlay>
       </DndContext>
     </div>
   );

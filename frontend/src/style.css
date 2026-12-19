@@ -696,7 +696,7 @@ progress::-webkit-progress-value {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
   gap: 17px;
-  align-items: start;
+  align-items: stretch;
 }
 .lane {
   background: #eef0f6;
@@ -706,6 +706,7 @@ progress::-webkit-progress-value {
 }
 .lane.over {
   background: #e1e0ff;
+  box-shadow: inset 0 0 0 2px #8574ef;
 }
 .dot {
   width: 9px;
@@ -1042,4 +1043,37 @@ fieldset:disabled {
   .line.teammate .flex-1 {
     min-width: 130px;
   }
+}
+.board .card {
+  cursor: grab;
+  user-select: none;
+}
+.board .card.dragging {
+  opacity: 0.25;
+  border: 1px dashed var(--indigo);
+}
+.card .drag-handle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -7px;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.card .drag-handle:hover {
+  background: #efeeff;
+  color: var(--indigo);
+}
+.board .card[aria-busy="true"] {
+  cursor: progress;
+  border-color: #b5adfa;
+}
+.card.drag-preview {
+  pointer-events: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+  box-shadow: 0 12px 32px #20204c2b;
+  border-color: #988cf7;
+  cursor: grabbing;
 }
